@@ -45,7 +45,15 @@ jobs:
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
             --title "DuoSense $GITHUB_REF_NAME" --notes-file .github/release-notes.md
-          echo "id=$(gh api repos/${{ github.repository }}/releases --jq '.[] | select(.tag_name=="'"$GITHUB_REF_NAME"'") | .id' | head -1)" >> "$GITHUB_OUTPUT"
+          id=""
+          for i in 1 2 3 4 5 6; do
+            id=$(gh release view "$GITHUB_REF_NAME" --json databaseId --jq .databaseId 2>/dev/null || true)
+            [ -n "$id" ] && break
+            sleep 5
+          done
+          if [ -z "$id" ]; then echo "::error::could not find the release for $GITHUB_REF_NAME"; exit 1; fi
+          echo "release id: $id"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
 
   desktop:
     needs: create-release
@@ -91,6 +99,8 @@ jobs:
           projectPath: apps/desktop
           args: --target ${{ matrix.target }}
           releaseId: ${{ needs.create-release.outputs.id }}
+          tagName: ${{ github.ref_name }}
+          releaseDraft: true
           includeUpdaterJson: true
 
   cli:
@@ -152,4 +162,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release upload "$GITHUB_REF_NAME" duosense-cli-* --clobber
+          assets=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name')
+          echo "$assets"
+          for want in latest.json -setup.exe .dmg .AppImage .deb; do
+            echo "$assets" | grep -q -- "$want" || { echo "::error::release is missing $want"; exit 1; }
+          done
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest

@@ -1298,7 +1298,7 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
 name = "duosense-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -1313,7 +1313,7 @@ dependencies = [
 
 [[package]]
 name = "duosense-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -1348,7 +1348,7 @@ dependencies = [
 
 [[package]]
 name = "duosense-desktop"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1368,7 +1368,7 @@ dependencies = [
 
 [[package]]
 name = "duosense-vcam"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "duosense-core",
@@ -1381,7 +1381,7 @@ dependencies = [
 
 [[package]]
 name = "duosense-vmic"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aec3",
  "anyhow",
