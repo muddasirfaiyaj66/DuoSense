@@ -1,0 +1,7 @@
+#!/bin/sh
+# Removes any "Co-Authored-By:" trailer lines from the commit message.
+# Install: cp scripts/hooks/commit-msg .git/hooks/commit-msg
+msg_file="$1"
+tmp="$msg_file.tmp"
+grep -v -i '^[[:space:]]*co-authored-by:' "$msg_file" > "$tmp"
+mv "$tmp" "$msg_file"

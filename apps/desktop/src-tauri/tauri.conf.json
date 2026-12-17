@@ -1,0 +1,50 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "DuoSense",
+  "mainBinaryName": "duosense",
+  "version": "0.1.0",
+  "identifier": "io.github.muddasirfaiyaj66.duosense",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "DuoSense",
+        "width": 1120,
+        "height": 760,
+        "minWidth": 860,
+        "minHeight": 600
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "Muddasir Faiyaj",
+    "copyright": "Copyright (c) 2026 Muddasir Faiyaj. MIT License.",
+    "license": "MIT",
+    "category": "Video",
+    "shortDescription": "Use your phone as a webcam and microphone",
+    "longDescription": "DuoSense turns your phone's camera and microphone into a webcam and mic for your computer, over your local Wi-Fi. No cloud, no account.",
+    "homepage": "https://github.com/muddasirfaiyaj66/DuoSense",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": { "installMode": "perMachine" }
+    },
+    "linux": {
+      "deb": { "depends": ["v4l2loopback-dkms", "pulseaudio-utils | pipewire-pulse"] }
+    }
+  }
+}

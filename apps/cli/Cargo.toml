@@ -1,0 +1,22 @@
+[package]
+name = "duosense-cli"
+description = "DuoSense terminal app: use your phone as a webcam and mic, headless"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "duosense-cli"
+path = "src/main.rs"
+
+[dependencies]
+duosense-core.workspace = true
+duosense-vmic.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+clap = { version = "4", features = ["derive"] }

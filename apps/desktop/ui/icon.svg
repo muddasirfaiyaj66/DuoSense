@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>DuoSense</title>
+  <defs>
+    <linearGradient id="ds-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16253A"/><stop offset="1" stop-color="#0B0F14"/></linearGradient>
+    <linearGradient id="ds-ac" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3DD6C6"/><stop offset="1" stop-color="#3B82F6"/></linearGradient>
+    <radialGradient id="ds-glass" cx="0.38" cy="0.36" r="0.75"><stop offset="0" stop-color="#2C4F75"/><stop offset="1" stop-color="#04070B"/></radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#ds-bg)"/>
+  <!-- lens: the camera -->
+  <circle cx="200" cy="256" r="124" fill="url(#ds-ac)"/>
+  <circle cx="200" cy="256" r="80" fill="url(#ds-glass)"/>
+  <circle cx="200" cy="256" r="36" fill="#3B82F6" opacity=".5"/>
+  <circle cx="174" cy="228" r="15" fill="#fff" opacity=".92"/>
+  <!-- waves: the microphone -->
+  <path d="M334 151.3 A170 170 0 0 1 334 360.7" fill="none" stroke="url(#ds-ac)" stroke-width="26" stroke-linecap="round"/>
+  <path d="M371.8 121.7 A218 218 0 0 1 371.8 390.3" fill="none" stroke="#3B82F6" stroke-width="26" stroke-linecap="round" opacity=".55"/>
+</svg>

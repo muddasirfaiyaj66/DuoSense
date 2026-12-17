@@ -1,0 +1,8 @@
+{
+  "name": "duosense-e2e",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": { "test": "node fake-phone.mjs" },
+  "devDependencies": { "playwright-core": "^1" }
+}

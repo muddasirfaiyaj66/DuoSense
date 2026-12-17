@@ -1,0 +1,43 @@
+[package]
+name = "duosense-core"
+description = "DuoSense core: HTTPS/WSS server, pairing, WebRTC receive, decode"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+parking_lot.workspace = true
+base64.workspace = true
+qrcode.workspace = true
+axum = { version = "0.8", features = ["ws"] }
+axum-server = { version = "0.7", default-features = false, features = ["tls-rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "logging", "tls12"] }
+rcgen = "0.13"
+rust-embed = "8"
+webrtc = "0.13"
+bytes = "1"
+futures-util = "0.3"
+openh264 = "0.9"
+opus = "0.3"
+jpeg-encoder = "0.7"
+if-addrs = "0.13"
+directories = "6"
+rand = "0.8"
+sha2 = "0.10"
+hex = "0.4"
+subtle = "2"
+time = "0.3"
+
+[dev-dependencies]
+tokio-tungstenite = "0.26"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Networking_WinSock"] }

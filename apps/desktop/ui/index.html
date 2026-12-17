@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DuoSense</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><img src="icon.svg" alt="" width="28" height="28"><span>DuoSense</span></div>
+    <div id="chip" class="chip" data-state="idle" role="status" aria-live="polite"><span class="dot"></span><span id="chipText">Waiting for phone</span></div>
+  </header>
+
+  <div id="banner" class="banner hidden" role="alert">
+    <span id="bannerText"></span>
+    <button id="bannerClose" class="ghost" aria-label="Dismiss">✕</button>
+  </div>
+
+  <main>
+    <section class="card connect" aria-labelledby="connectTitle">
+      <h2 id="connectTitle">Connect your phone</h2>
+      <div id="qr" class="qr" aria-label="QR code with the pairing link"></div>
+      <p class="expires" id="expires"></p>
+      <div class="url"><code id="url"></code><button id="copyBtn" class="ghost small">Copy</button></div>
+      <ol class="steps">
+        <li>Connect the phone to the <b>same Wi-Fi</b> as this computer (<span id="ipInfo"></span>).</li>
+        <li>Scan the QR code with the phone camera.</li>
+        <li>The phone warns about the certificate the first time. That is expected:
+          <details><summary>How to continue</summary>
+            <p><b>Android (Chrome):</b> tap <i>Advanced</i> › <i>Proceed to … (unsafe)</i>.</p>
+            <p><b>iPhone (Safari):</b> tap <i>Show Details</i> › <i>visit this website</i> › <i>Visit Website</i>.</p>
+            <p>DuoSense made this certificate on this computer; nothing goes to the internet. Fingerprint:<br><code id="fp" class="fp"></code></p>
+          </details>
+        </li>
+        <li>Tap <b>Start</b>, allow camera and microphone, then approve the phone here.</li>
+      </ol>
+      <details class="trouble"><summary>Phone can't open the page?</summary>
+        <ul>
+          <li>Both devices must be on the same network, not a guest Wi-Fi or mobile data.</li>
+          <li>Allow DuoSense in the firewall for <b>private</b> networks (TCP <span class="port"></span>, UDP <span id="udp"></span>).</li>
+          <li>Some routers block devices from seeing each other ("AP/client isolation").</li>
+          <li>Try another address: <span id="altIps"></span></li>
+        </ul>
+      </details>
+    </section>
+
+    <section class="card stage" aria-labelledby="previewTitle">
+      <h2 id="previewTitle" class="sr-only">Preview</h2>
+      <div class="preview">
+        <img id="preview" alt="Live preview from the phone" hidden>
+        <div id="placeholder" class="placeholder">No video yet. Scan the QR code to start.</div>
+        <div id="phoneFlags" class="flags"></div>
+        <div class="statsbar" aria-label="Statistics">
+          <span id="sRes">–</span><span id="sFps">– fps</span><span id="sRtt">RTT –</span><span id="sLat">latency –</span><span id="sKbps">– kbps</span>
+          <span class="meter" title="Microphone level"><span id="level"></span></span>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="group" role="group" aria-label="Camera">
+          <span class="label">Camera</span>
+          <button data-facing="user" class="seg">Front</button><button data-facing="environment" class="seg">Back</button>
+        </div>
+        <div class="group" role="group" aria-label="Resolution">
+          <span class="label">Quality</span>
+          <button data-res="720p" class="seg">720p</button><button data-res="1080p" class="seg">1080p</button>
+        </div>
+        <div class="group">
+          <span class="label">Output</span>
+          <button id="mirrorBtn" class="toggle" aria-pressed="false">Mirror</button>
+          <button id="rotateBtn" class="toggle">Rotate <span id="rotLabel">0°</span></button>
+        </div>
+        <div class="group">
+          <span class="label">Audio</span>
+          <button id="listenBtn" class="toggle" aria-pressed="false">Listen here</button>
+          <button id="micBtn" class="toggle" aria-pressed="false">Virtual mic</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card side">
+      <h2>Use it in your apps</h2>
+      <div id="drivers" class="drivers"></div>
+      <h2>Paired phones</h2>
+      <ul id="devices" class="devices"></ul>
+    </section>
+  </main>
+
+  <dialog id="approve" aria-labelledby="approveTitle">
+    <h2 id="approveTitle">Allow this phone?</h2>
+    <p id="approveText"></p>
+    <p class="muted">Only approve a phone you are holding. It will be remembered.</p>
+    <div class="actions">
+      <button id="denyBtn" class="ghost">Decline</button>
+      <button id="allowBtn" class="primary">Allow</button>
+    </div>
+  </dialog>
+</body>
+</html>

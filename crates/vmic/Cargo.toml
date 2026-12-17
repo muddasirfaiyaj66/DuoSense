@@ -1,0 +1,15 @@
+[package]
+name = "duosense-vmic"
+description = "DuoSense audio outputs: virtual mic (VB-CABLE / BlackHole / PulseAudio) and speakers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+duosense-core.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+parking_lot.workspace = true
+cpal = "0.15"

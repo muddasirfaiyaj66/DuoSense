@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0f14">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>DuoSense</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <video id="preview" autoplay playsinline muted></video>
+  <video id="keepawake" src="keepawake.mp4" playsinline muted loop hidden></video>
+
+  <header class="bar top">
+    <div class="brand"><img src="icon.svg" alt="" width="22" height="22"> DuoSense</div>
+    <div id="chip" class="chip" data-state="idle"><span class="dot"></span><span id="chipText">Not connected</span></div>
+  </header>
+
+  <section id="intro" class="panel">
+    <h1>Use this phone as your webcam</h1>
+    <p id="introText">Tap Start, then allow camera and microphone. Keep this page open while you stream.</p>
+    <button id="startBtn" class="primary">Start</button>
+    <p class="small" id="desktopName"></p>
+  </section>
+
+  <section id="notice" class="panel hidden" role="alert">
+    <h2 id="noticeTitle"></h2>
+    <p id="noticeText"></p>
+    <button id="noticeBtn" class="primary">Try again</button>
+  </section>
+
+  <div id="stats" class="stats hidden">
+    <span id="sRes">–</span><span id="sFps">– fps</span><span id="sLat">– ms</span>
+  </div>
+
+  <nav id="controls" class="bar bottom hidden" aria-label="Controls">
+    <button id="flipBtn" title="Switch camera" aria-label="Switch camera">⟲<small>Flip</small></button>
+    <button id="muteBtn" title="Mute microphone" aria-pressed="false">🎙<small>Mute</small></button>
+    <button id="camBtn" title="Turn camera off" aria-pressed="false">🎥<small>Camera</small></button>
+    <button id="mirrorBtn" title="Mirror output" aria-pressed="false">⇋<small>Mirror</small></button>
+    <button id="rotateBtn" title="Rotate output">↻<small id="rotLabel">0°</small></button>
+    <button id="resBtn" title="Resolution">HD<small id="resLabel">720p</small></button>
+    <button id="stopBtn" class="danger" title="Stop">■<small>Stop</small></button>
+  </nav>
+</body>
+</html>
