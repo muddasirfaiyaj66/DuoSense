@@ -18,6 +18,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 duosense-core.workspace = true
 duosense-vmic.workspace = true
+duosense-vcam.workspace = true
 anyhow.workspace = true
 tokio.workspace = true
 serde.workspace = true
@@ -26,3 +27,4 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 parking_lot.workspace = true
 base64.workspace = true
+tauri-plugin-updater = "2"

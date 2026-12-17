@@ -14,6 +14,7 @@ path = "src/main.rs"
 [dependencies]
 duosense-core.workspace = true
 duosense-vmic.workspace = true
+duosense-vcam.workspace = true
 anyhow.workspace = true
 tokio.workspace = true
 serde_json.workspace = true

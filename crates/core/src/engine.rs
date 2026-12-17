@@ -55,6 +55,9 @@ pub(crate) struct Inner {
     pub rtt: Mutex<Option<f32>>,
     pub started: Instant,
     pub fingerprint: String,
+    pub ca_der: Vec<u8>,
+    pub ca_fingerprint: String,
+    pub ca_name: String,
     pub udp_mux: Arc<webrtc::ice::udp_mux::UDPMuxDefault>,
 }
 
@@ -70,8 +73,9 @@ impl Inner {
     }
     pub fn broadcast_settings(&self) {
         let (mirror, rot) = self.settings.get();
-        self.emit(Event::Settings { mirror, rotate: rot.degrees() });
-        self.send_to_phone(DesktopMsg::Settings { mirror, rotate: rot.degrees() });
+        let fps = self.settings.fps();
+        self.emit(Event::Settings { mirror, rotate: rot.degrees(), fps });
+        self.send_to_phone(DesktopMsg::Settings { mirror, rotate: rot.degrees(), fps });
     }
     fn pairing_url(&self) -> (String, String, u64) {
         let (tok, left) = self.pairing.current_token();
@@ -91,10 +95,14 @@ pub struct Info {
     pub expires_in_s: u64,
     pub lan: Vec<LanAddr>,
     pub fingerprint: String,
+    /// The optional local CA that removes the phone's certificate warning.
+    pub ca_name: String,
+    pub ca_fingerprint: String,
     pub devices: Vec<Device>,
     pub connected: bool,
     pub mirror: bool,
     pub rotate: u16,
+    pub fps: u32,
 }
 
 #[derive(Clone)]
@@ -148,6 +156,9 @@ impl Engine {
             rtt: Mutex::new(None),
             started: Instant::now(),
             fingerprint: tls.fingerprint,
+            ca_der: tls.ca_der,
+            ca_fingerprint: tls.ca_fingerprint,
+            ca_name: tls.ca_name,
             udp_mux,
         });
 
@@ -185,10 +196,13 @@ impl Engine {
             expires_in_s: left,
             lan: net::lan_addrs(),
             fingerprint: self.inner.fingerprint.clone(),
+            ca_name: self.inner.ca_name.clone(),
+            ca_fingerprint: self.inner.ca_fingerprint.clone(),
             devices: self.inner.pairing.devices(),
             connected: self.inner.active.lock().is_some(),
             mirror,
             rotate: rot.degrees(),
+            fps: self.inner.settings.fps(),
         }
     }
 
@@ -206,6 +220,14 @@ impl Engine {
     pub fn add_sink(&self, sink: Arc<dyn MediaSink>) {
         self.inner.sinks.add(sink);
     }
+    /// Install (or remove) the stage that processes audio before the sinks,
+    /// e.g. the echo canceller.
+    pub fn set_audio_processor(&self, p: Option<Arc<dyn crate::media::AudioProcessor>>) {
+        self.inner.sinks.set_processor(p);
+    }
+    pub fn has_audio_processor(&self) -> bool {
+        self.inner.sinks.has_processor()
+    }
     pub fn remove_sink(&self, name: &str) {
         self.inner.sinks.remove(name);
     }
@@ -221,6 +243,15 @@ impl Engine {
         self.inner.settings.set_rotation(r);
         self.inner.broadcast_settings();
     }
+    /// Frame rate the phone should capture at (30 or 60).
+    pub fn set_fps(&self, fps: u32) {
+        self.inner.settings.set_fps(fps);
+        self.inner.broadcast_settings();
+    }
+    pub fn fps(&self) -> u32 {
+        self.inner.settings.fps()
+    }
+
     pub fn settings(&self) -> (bool, Rotation) {
         self.inner.settings.get()
     }
@@ -258,7 +289,7 @@ impl Engine {
     }
 }
 
-fn hostname() -> String {
+pub(crate) fn hostname() -> String {
     std::env::var("COMPUTERNAME")
         .or_else(|_| std::env::var("HOSTNAME"))
         .ok()

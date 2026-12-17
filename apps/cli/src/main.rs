@@ -17,7 +17,7 @@ struct Cli {
     #[command(subcommand)]
     cmd: Option<Cmd>,
 
-    /// HTTPS port the phone connects to (media uses UDP 47824-47923).
+    /// HTTPS port the phone connects to (media uses UDP on the same port).
     #[arg(long, default_value_t = config::DEFAULT_PORT, global = true)]
     port: u16,
 
@@ -32,6 +32,23 @@ struct Cli {
     /// Do not feed the virtual microphone.
     #[arg(long)]
     no_mic: bool,
+
+    /// Turn off echo cancellation (on by default: removes the sound this
+    /// computer plays from the phone's microphone).
+    #[arg(long)]
+    no_echo_cancel: bool,
+
+    /// Do not feed the virtual camera.
+    #[arg(long)]
+    no_camera: bool,
+
+    /// Frame rate: 30 or 60. 60 needs a phone and browser that can capture it.
+    #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u32).range(30..=60))]
+    fps: u32,
+
+    /// Virtual camera output size. The phone picture is letterboxed into it.
+    #[arg(long, default_value = "1280x720", value_parser = parse_size)]
+    camera_size: (usize, usize),
 
     /// Print events as JSON lines (for scripts).
     #[arg(long)]
@@ -56,7 +73,7 @@ enum Cmd {
     AudioDevices,
 }
 
-const HELP: &str = "Commands: y/n approve · m mirror · r rotate · f flip camera · 720/1080 resolution · l listen on/off · s stats · d devices · q quit";
+const HELP: &str = "Commands: y/n approve · m mirror · r rotate · f flip camera · 720/1080 resolution · 30fps/60fps · l listen on/off · s stats · d devices · ca (remove the phone's certificate warning) · q quit";
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -102,6 +119,7 @@ async fn main() -> Result<()> {
         auto_approve: cli.auto_approve_for_testing,
     })
     .await?;
+    engine.set_fps(cli.fps);
     let info = engine.info();
     let json = cli.json;
 
@@ -119,12 +137,40 @@ async fn main() -> Result<()> {
     }
 
     // Outputs.
+    let mut camera = if cli.no_camera {
+        None
+    } else {
+        let st = duosense_vcam::status();
+        if !st.available {
+            say(json, &format!("Virtual camera not available. {}", st.help));
+            None
+        } else {
+            match duosense_vcam::VirtualCamera::open(cli.camera_size.0, cli.camera_size.1, cli.fps) {
+                Ok(cam) => {
+                    engine.add_sink(cam.clone());
+                    say(json, &format!("Virtual camera ready: select \"{}\" in your video app ({}x{} @ {} fps).", st.name, cli.camera_size.0, cli.camera_size.1, cli.fps));
+                    Some(cam)
+                }
+                Err(e) => {
+                    say(json, &format!("Virtual camera unavailable: {e:#}"));
+                    None
+                }
+            }
+        }
+    };
+    if !cli.no_echo_cancel {
+        match duosense_vmic::EchoCanceller::new() {
+            Ok(a) => engine.set_audio_processor(Some(a)),
+            Err(e) => eprintln!("Echo cancellation unavailable: {e:#}"),
+        }
+    }
     if !cli.no_mic {
         if duosense_vmic::virtual_mic_available() {
             match duosense_vmic::open_virtual_mic() {
                 Ok(s) => {
                     engine.add_sink(s);
-                    say(json, "Virtual microphone ready.");
+                    let name = duosense_vmic::virtual_mic_target().map(|t| t.app_sees).unwrap_or("DuoSense-Mic");
+                    say(json, &format!("Virtual microphone ready: select \"{name}\" as the microphone in your app."));
                 }
                 Err(e) => say(json, &format!("Virtual microphone unavailable: {e}")),
             }
@@ -167,6 +213,7 @@ async fn main() -> Result<()> {
             ev = events.recv() => {
                 let Ok(ev) = ev else { continue };
                 if json {
+                    if let Event::Settings { fps, .. } = &ev { reopen_camera(&engine, &mut camera, *fps, json); }
                     println!("{}", serde_json::to_string(&ev).unwrap_or_default());
                     let _ = std::io::stdout().flush();
                     continue;
@@ -190,7 +237,10 @@ async fn main() -> Result<()> {
                         facing = s.facing.clone();
                         println!("Phone: camera {} · mic {} · {} camera{}", if s.cam_off {"off"} else {"on"}, if s.muted {"muted"} else {"on"}, s.facing, if s.hidden {" · SCREEN LOCKED / IN BACKGROUND"} else {""});
                     }
-                    Event::Settings { mirror, rotate } => println!("Output: mirror {} · rotate {rotate}°", if mirror {"on"} else {"off"}),
+                    Event::Settings { mirror, rotate, fps } => {
+                        reopen_camera(&engine, &mut camera, fps, json);
+                        println!("Output: mirror {} · rotate {rotate}° · {fps} fps", if mirror {"on"} else {"off"});
+                    }
                     Event::Stats(s) => {
                         stat_tick += 1;
                         if stat_tick % 10 == 1 { println!("{}", fmt_stats(&s)); }
@@ -215,6 +265,14 @@ async fn main() -> Result<()> {
                         facing = if facing == "user" { "environment".into() } else { "user".into() };
                         if !engine.switch_camera(&facing) { println!("No phone connected."); }
                     }
+                    "30fps" | "60fps" | "30 fps" | "60 fps" => engine.set_fps(if cmd.starts_with('6') { 60 } else { 30 }),
+                    "ca" => {
+                        println!("\nRemove the certificate warning on a phone (once per phone):");
+                        println!("  1. On the phone, open https://{}:{}/duosense-ca.crt", engine.info().ip, engine.port());
+                        println!("  2. Android: Settings > Security > Encryption & credentials > Install a certificate > CA certificate > pick DuoSense-CA.crt");
+                        println!("     iPhone: Settings > Profile Downloaded > Install, then Settings > General > About > Certificate Trust Settings > turn on \"{}\"", engine.info().ca_name);
+                        println!("  3. Check the fingerprint shown on the phone matches: {}\n", engine.info().ca_fingerprint);
+                    }
                     "720" | "1080" => { if !engine.set_resolution(&format!("{cmd}p")) { println!("No phone connected."); } }
                     "l" => {
                         if listen.take().is_some() { engine.remove_sink("listen"); println!("Listen off."); }
@@ -234,6 +292,36 @@ async fn main() -> Result<()> {
     engine.shutdown();
     tokio::time::sleep(Duration::from_millis(200)).await;
     Ok(())
+}
+
+/// Video apps see the camera's frame rate when they open it, so a change of
+/// frame rate means recreating the output (reopen the camera in the app).
+fn reopen_camera(engine: &Engine, camera: &mut Option<Arc<duosense_vcam::VirtualCamera>>, fps: u32, json: bool) {
+    let Some(old) = camera.as_ref() else { return };
+    if old.fps() == fps {
+        return;
+    }
+    let (w, h) = old.size();
+    engine.remove_sink("virtual-camera");
+    camera.take(); // the queue must be released before a new one is created
+    match duosense_vcam::VirtualCamera::open(w, h, fps) {
+        Ok(c) => {
+            engine.add_sink(c.clone());
+            *camera = Some(c);
+            say(json, &format!("Virtual camera now {fps} fps. Re-select the camera in your video app to apply it."));
+        }
+        Err(e) => say(json, &format!("Virtual camera unavailable: {e:#}")),
+    }
+}
+
+fn parse_size(s: &str) -> Result<(usize, usize), String> {
+    let (w, h) = s.split_once(['x', 'X']).ok_or("use WIDTHxHEIGHT, e.g. 1280x720")?;
+    let w: usize = w.trim().parse().map_err(|_| "bad width")?;
+    let h: usize = h.trim().parse().map_err(|_| "bad height")?;
+    if !(160..=3840).contains(&w) || !(120..=2160).contains(&h) {
+        return Err("size must be between 160x120 and 3840x2160".into());
+    }
+    Ok((w, h))
 }
 
 fn say(json: bool, msg: &str) {

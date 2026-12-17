@@ -114,7 +114,7 @@ pub(crate) async fn run(socket: WebSocket, ip: IpAddr, inner: Arc<Inner>) {
     }
     inner.emit(Event::Connected { device_id: authed.device_id, name: authed.name, ip: ip.to_string() });
     let (mirror, rot) = inner.settings.get();
-    let _ = out.send(DesktopMsg::Settings { mirror, rotate: rot.degrees() });
+    let _ = out.send(DesktopMsg::Settings { mirror, rotate: rot.degrees(), fps: inner.settings.fps() });
 
     let mut pc: Option<Arc<RTCPeerConnection>> = None;
     // With BUNDLE only the first m-line's transport is used; candidates for the
@@ -166,9 +166,10 @@ pub(crate) async fn run(socket: WebSocket, ip: IpAddr, inner: Arc<Inner>) {
                         let rtt = (inner.now_ms() - t).max(0.0) as f32;
                         *inner.rtt.lock() = Some(rtt);
                     }
-                    PhoneMsg::Setting { mirror, rotate } => {
+                    PhoneMsg::Setting { mirror, rotate, fps } => {
                         if let Some(m) = mirror { inner.settings.mirror.store(m, Relaxed); }
                         if let Some(r) = rotate { inner.settings.set_rotation(Rotation::from_degrees(r)); }
+                        if let Some(f) = fps { inner.settings.set_fps(f); }
                         inner.broadcast_settings();
                     }
                     PhoneMsg::Error { code, message } => {

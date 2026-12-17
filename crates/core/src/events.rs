@@ -16,6 +16,8 @@ pub struct PhoneState {
     #[serde(default)]
     pub res: String,
     #[serde(default)]
+    pub fps: u32,
+    #[serde(default)]
     pub width: u32,
     #[serde(default)]
     pub height: u32,
@@ -50,7 +52,7 @@ pub enum Event {
     MediaConnected,
     Disconnected { reason: String },
     PhoneState(PhoneState),
-    Settings { mirror: bool, rotate: u16 },
+    Settings { mirror: bool, rotate: u16, fps: u32 },
     Stats(Stats),
     Error { code: ErrorCode, message: String },
     Info { message: String },

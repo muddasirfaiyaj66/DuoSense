@@ -13,6 +13,11 @@
     <div id="chip" class="chip" data-state="idle" role="status" aria-live="polite"><span class="dot"></span><span id="chipText">Waiting for phone</span></div>
   </header>
 
+  <div id="updateBar" class="banner info hidden" role="status">
+    <span id="updateText"></span>
+    <button id="updateBtn" class="primary small">Update now</button>
+  </div>
+
   <div id="banner" class="banner hidden" role="alert">
     <span id="bannerText"></span>
     <button id="bannerClose" class="ghost" aria-label="Dismiss">✕</button>
@@ -32,6 +37,10 @@
             <p><b>Android (Chrome):</b> tap <i>Advanced</i> › <i>Proceed to … (unsafe)</i>.</p>
             <p><b>iPhone (Safari):</b> tap <i>Show Details</i> › <i>visit this website</i> › <i>Visit Website</i>.</p>
             <p>DuoSense made this certificate on this computer; nothing goes to the internet. Fingerprint:<br><code id="fp" class="fp"></code></p>
+          </details>
+          <details><summary>Stop the warning for good</summary>
+            <p>On the phone tap <i>Remove the security warning for good</i> and follow the steps. It installs “<span id="caName"></span>”, which only works for devices on your home network.</p>
+            <p>The phone shows this fingerprint; it must match:<br><code id="caFp" class="fp"></code></p>
           </details>
         </li>
         <li>Tap <b>Start</b>, allow camera and microphone, then approve the phone here.</li>
@@ -66,6 +75,7 @@
         <div class="group" role="group" aria-label="Resolution">
           <span class="label">Quality</span>
           <button data-res="720p" class="seg">720p</button><button data-res="1080p" class="seg">1080p</button>
+          <button data-fps="30" class="seg">30 fps</button><button data-fps="60" class="seg">60 fps</button>
         </div>
         <div class="group">
           <span class="label">Output</span>
@@ -73,10 +83,17 @@
           <button id="rotateBtn" class="toggle">Rotate <span id="rotLabel">0°</span></button>
         </div>
         <div class="group">
+          <span class="label">Virtual camera</span>
+          <button id="camBtn" class="toggle" aria-pressed="false">On</button>
+          <button data-out="720" class="seg">720p</button><button data-out="1080" class="seg">1080p</button>
+        </div>
+        <div class="group">
           <span class="label">Audio</span>
           <button id="listenBtn" class="toggle" aria-pressed="false">Listen here</button>
           <button id="micBtn" class="toggle" aria-pressed="false">Virtual mic</button>
+          <button id="echoBtn" class="toggle" aria-pressed="true" title="Removes what this computer plays (call audio, music) from the phone's microphone">Echo cancel</button>
         </div>
+        <p id="listenHint" class="hint" hidden>Listening on speakers can loop back into the phone's mic. Echo cancel removes most of it; headphones remove all of it.</p>
       </div>
     </section>
 
@@ -85,6 +102,12 @@
       <div id="drivers" class="drivers"></div>
       <h2>Paired phones</h2>
       <ul id="devices" class="devices"></ul>
+      <h2>Updates</h2>
+      <div class="updates">
+        <label class="check"><input type="checkbox" id="autoUpdate"> Install updates automatically</label>
+        <div class="row"><span id="version" class="muted"></span><button id="checkUpdateBtn" class="ghost small">Check now</button></div>
+        <p id="updateStatus" class="muted small"></p>
+      </div>
     </section>
   </main>
 

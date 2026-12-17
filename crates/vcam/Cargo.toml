@@ -1,0 +1,21 @@
+[package]
+name = "duosense-vcam"
+description = "DuoSense virtual camera outputs (OBS Virtual Camera on Windows/macOS, v4l2loopback on Linux)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+duosense-core.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+parking_lot.workspace = true
+png = "0.17"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Memory", "Win32_Security", "Win32_System_Registry"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"

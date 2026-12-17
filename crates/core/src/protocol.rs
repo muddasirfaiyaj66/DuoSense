@@ -26,6 +26,8 @@ pub enum PhoneMsg {
         mirror: Option<bool>,
         #[serde(default)]
         rotate: Option<u16>,
+        #[serde(default)]
+        fps: Option<u32>,
     },
     Error { code: String, #[serde(default)] message: String },
 }
@@ -44,7 +46,7 @@ pub enum DesktopMsg {
         #[serde(skip_serializing_if = "Option::is_none")]
         res: Option<String>,
     },
-    Settings { mirror: bool, rotate: u16 },
+    Settings { mirror: bool, rotate: u16, fps: u32 },
     Ping { t: f64 },
     Stats(Stats),
     Replaced,

@@ -5,7 +5,7 @@ const { listen } = window.__TAURI__.event;
 const $ = (id) => document.getElementById(id);
 
 let info = null;
-let facing = 'user', res = '720p', mirror = false, rotate = 0;
+let facing = 'user', res = '720p', mirror = false, rotate = 0, fps = 30;
 let expiresAt = 0;
 const approvals = [];
 let lastFrameAt = 0;
@@ -25,6 +25,7 @@ function renderSettings() {
   $('rotLabel').textContent = rotate + '°';
   setSeg('facing', facing);
   setSeg('res', res);
+  setSeg('fps', String(fps));
 }
 
 function renderQr(url, svg, expires) {
@@ -48,9 +49,15 @@ async function refresh() {
   document.querySelectorAll('.port').forEach((e) => { e.textContent = info.port; });
   $('udp').textContent = info.udp_port;
   $('fp').textContent = info.fingerprint;
-  mirror = info.mirror; rotate = info.rotate;
+  $('caName').textContent = info.ca_name;
+  $('caFp').textContent = info.ca_fingerprint;
+  mirror = info.mirror; rotate = info.rotate; fps = info.fps;
   $('listenBtn').setAttribute('aria-pressed', String(info.listen));
+  $('listenHint').hidden = !info.listen;
+  $('echoBtn').setAttribute('aria-pressed', String(info.echo_cancel));
   $('micBtn').setAttribute('aria-pressed', String(info.mic));
+  $('camBtn').setAttribute('aria-pressed', String(info.camera));
+  setSeg('out', String(info.camera_height));
   renderSettings();
   renderDevices(info.devices);
   if (!info.lan.length) banner('This computer is not connected to a local network. Connect to Wi-Fi or Ethernet.');
@@ -83,6 +90,43 @@ function renderDevices(list) {
   }
 }
 
+let installing = false;
+let installLog = [];
+listen('driver-progress', ({ payload }) => {
+  installLog.push(payload.replace(/^(STEP|OK|ERROR|RESTART|VERIFIED) (?:(?:mic|camera): )?/, (m, k) => (k === 'ERROR' ? '✗ ' : k === 'OK' ? '✓ ' : k === 'RESTART' ? '↻ ' : '… ')));
+  renderDrivers();
+});
+
+async function installDrivers(what) {
+  if (installing) return;
+  installing = true;
+  installLog = [];
+  renderDrivers();
+  try {
+    const r = await invoke('install_drivers', { what });
+    if (r.restart) banner('Driver installed. Restart Windows, then the DuoSense microphone is ready.', 'info');
+    else if (!r.ok) banner('The install did not finish. See the steps in “Use it in your apps”.');
+  } catch (e) { banner(String(e)); }
+  installing = false;
+  // Turn on the outputs that just became available. A brand-new audio device
+  // can take a few seconds before it accepts a stream, so retry.
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let lastErr = '';
+  for (let i = 0; i < 5; i++) {
+    const d = await invoke('drivers');
+    const info = await invoke('get_info');
+    const wantCam = d.camera_ok && !info.camera;
+    const wantMic = d.mic_ok && !info.mic;
+    if (!wantCam && !wantMic) { lastErr = ''; break; }
+    try { if (wantCam) await invoke('set_camera', { on: true }); } catch (e) { lastErr = String(e); }
+    try { if (wantMic) await invoke('set_mic', { on: true }); } catch (e) { lastErr = String(e); }
+    await sleep(2000);
+  }
+  if (lastErr) banner(`Installed, but could not switch it on yet: ${lastErr}. Try the button again, or restart Windows.`);
+  refresh();
+  renderDrivers();
+}
+
 async function renderDrivers() {
   const d = await invoke('drivers');
   const box = $('drivers');
@@ -98,11 +142,29 @@ async function renderDrivers() {
     const p = document.createElement('p');
     p.textContent = ok ? `In Zoom, Meet, Discord or OBS select “${name}”.` : help;
     el.append(head, p);
+    if (!ok && d.can_install) {
+      const b = document.createElement('button');
+      b.className = 'primary small';
+      b.textContent = installing ? 'Installing…' : 'Install';
+      b.disabled = installing;
+      b.onclick = () => installDrivers(kind);
+      el.append(b);
+    }
     box.append(el);
   };
+  let kind = 'camera';
   item('Camera', d.camera_ok, d.camera_name, d.camera_help);
+  kind = 'mic';
   item('Microphone', d.mic_ok, d.mic_name, d.mic_help);
+  if (installLog.length) {
+    const pre = document.createElement('pre');
+    pre.className = 'installlog';
+    pre.textContent = installLog.join('\n');
+    box.append(pre);
+  }
   $('micBtn').disabled = !d.mic_ok;
+  $('camBtn').disabled = !d.camera_ok;
+  document.querySelectorAll('[data-out]').forEach((b) => { b.disabled = !d.camera_ok; });
 }
 
 function showNextApproval() {
@@ -180,8 +242,9 @@ listen('duosense', ({ payload: e }) => {
       setFlags(e);
       break;
     case 'settings':
-      mirror = e.mirror; rotate = e.rotate;
+      mirror = e.mirror; rotate = e.rotate; fps = e.fps;
       renderSettings();
+      refresh();
       break;
     case 'stats':
       renderStats(e);
@@ -215,11 +278,19 @@ document.querySelectorAll('[data-res]').forEach((b) => {
     if (!(await invoke('set_resolution', { res: b.dataset.res }))) banner('Connect a phone first.', 'info');
   };
 });
+document.querySelectorAll('[data-fps]').forEach((b) => {
+  b.onclick = () => invoke('set_fps', { fps: Number(b.dataset.fps) });
+});
 $('mirrorBtn').onclick = () => invoke('set_mirror', { on: !mirror });
 $('rotateBtn').onclick = () => invoke('set_rotation', { degrees: (rotate + 90) % 360 });
 $('listenBtn').onclick = async () => {
   const on = $('listenBtn').getAttribute('aria-pressed') !== 'true';
-  try { await invoke('set_listen', { on }); $('listenBtn').setAttribute('aria-pressed', String(on)); }
+  try { await invoke('set_listen', { on }); $('listenBtn').setAttribute('aria-pressed', String(on)); $('listenHint').hidden = !on; }
+  catch (e) { banner(String(e)); }
+};
+$('echoBtn').onclick = async () => {
+  const on = $('echoBtn').getAttribute('aria-pressed') !== 'true';
+  try { await invoke('set_echo_cancel', { on }); $('echoBtn').setAttribute('aria-pressed', String(on)); }
   catch (e) { banner(String(e)); }
 };
 $('micBtn').onclick = async () => {
@@ -227,6 +298,18 @@ $('micBtn').onclick = async () => {
   try { await invoke('set_mic', { on }); $('micBtn').setAttribute('aria-pressed', String(on)); }
   catch (e) { banner(String(e)); }
 };
+$('camBtn').onclick = async () => {
+  const on = $('camBtn').getAttribute('aria-pressed') !== 'true';
+  try { await invoke('set_camera', { on }); } catch (e) { banner(String(e)); }
+  refresh();
+};
+document.querySelectorAll('[data-out]').forEach((b) => {
+  b.onclick = async () => {
+    const on = $('camBtn').getAttribute('aria-pressed') === 'true';
+    try { await invoke('set_camera', { on, height: Number(b.dataset.out) }); } catch (e) { banner(String(e)); }
+    refresh();
+  };
+});
 $('copyBtn').onclick = () => navigator.clipboard.writeText($('url').textContent).catch(() => {});
 
 setInterval(() => {
@@ -244,3 +327,40 @@ setInterval(() => {
 
 refresh();
 renderDrivers();
+
+// ---- updates ----
+let pendingUpdate = null;
+function showUpdate(u) {
+  const bar = $('updateBar');
+  const btn = $('updateBtn');
+  if (u.state === 'none') { $('updateStatus').textContent = 'You have the latest version.'; return; }
+  bar.classList.remove('hidden');
+  btn.hidden = u.state !== 'available' && u.state !== 'error';
+  if (u.state === 'available') {
+    pendingUpdate = u;
+    $('updateText').textContent = $('autoUpdate').checked
+      ? `DuoSense ${u.version} is available. It installs automatically when no phone is streaming.`
+      : `DuoSense ${u.version} is available (you have ${u.current}).`;
+  } else if (u.state === 'downloading') {
+    $('updateText').textContent = `Downloading DuoSense ${u.version}…`;
+  } else if (u.state === 'installing') {
+    $('updateText').textContent = `Installing DuoSense ${u.version}. The app restarts by itself.`;
+  } else if (u.state === 'error') {
+    $('updateText').textContent = `Update to ${u.version} failed: ${u.message}`;
+  }
+  $('updateStatus').textContent = $('updateText').textContent;
+}
+listen('update', ({ payload }) => showUpdate(payload));
+$('updateBtn').onclick = async () => {
+  $('updateBtn').disabled = true;
+  try { await invoke('install_update'); } catch (e) { banner(String(e)); }
+  $('updateBtn').disabled = false;
+};
+$('checkUpdateBtn').onclick = async () => {
+  $('updateStatus').textContent = 'Checking…';
+  try { showUpdate(await invoke('check_update')); }
+  catch (e) { $('updateStatus').textContent = `Could not check for updates: ${e}`; }
+};
+$('autoUpdate').onchange = () => invoke('set_auto_update', { on: $('autoUpdate').checked });
+invoke('get_auto_update').then((on) => { $('autoUpdate').checked = on; });
+window.__TAURI__.app.getVersion().then((v) => { $('version').textContent = `Version ${v}`; });

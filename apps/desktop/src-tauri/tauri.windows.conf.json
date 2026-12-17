@@ -1,0 +1,13 @@
+{
+  "bundle": {
+    "resources": {
+      "windows/install-drivers.ps1": "install-drivers.ps1"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "perMachine",
+        "installerHooks": "./windows/hooks.nsh"
+      }
+    }
+  }
+}

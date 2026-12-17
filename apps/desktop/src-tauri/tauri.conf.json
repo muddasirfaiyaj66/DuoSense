@@ -2,7 +2,6 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "DuoSense",
   "mainBinaryName": "duosense",
-  "version": "0.1.0",
   "identifier": "io.github.muddasirfaiyaj66.duosense",
   "build": {
     "frontendDist": "../ui"
@@ -41,10 +40,35 @@
       "icons/icon.ico"
     ],
     "windows": {
-      "nsis": { "installMode": "perMachine" }
+      "nsis": {
+        "installMode": "perMachine"
+      }
     },
     "linux": {
-      "deb": { "depends": ["v4l2loopback-dkms", "pulseaudio-utils | pipewire-pulse"] }
+      "deb": {
+        "depends": [
+          "v4l2loopback-dkms",
+          "pulseaudio-utils | pipewire-pulse"
+        ],
+        "postInstallScript": "./linux/postinst.sh",
+        "postRemoveScript": "./linux/postrm.sh"
+      }
+    },
+    "createUpdaterArtifacts": true,
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "11.0"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDBDRTAxODExMDBFQzQwNzkKUldSNVFPd0FFUmpnREIzc201ZzVGNkVEQXBXeHBWOW1hL0lNVkl5MkJxdUlueXJrVm11TG1BcFAK",
+      "endpoints": [
+        "https://github.com/muddasirfaiyaj66/DuoSense/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

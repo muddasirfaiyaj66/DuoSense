@@ -25,7 +25,7 @@ pub use engine::{Engine, EngineConfig};
 pub use errors::ErrorCode;
 pub use events::{Event, Stats};
 pub use frame::{Rotation, VideoFrame};
-pub use media::MediaSink;
+pub use media::{AudioProcessor, MediaSink};
 
 /// Render `data` as an SVG QR code (for the desktop UI).
 pub fn qr_svg(data: &str) -> String {

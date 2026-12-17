@@ -27,8 +27,16 @@ pub trait MediaSink: Send + Sync {
     fn on_stop(&self) {}
 }
 
+/// Runs on the phone's audio once, before any sink sees it (echo
+/// cancellation). Gets 48 kHz mono; may return fewer or more samples.
+pub trait AudioProcessor: Send + Sync {
+    fn process(&self, pcm: &[f32]) -> Vec<f32>;
+    /// The phone stopped streaming: drop buffered state.
+    fn reset(&self) {}
+}
+
 #[derive(Default)]
-pub struct Sinks(RwLock<Vec<Arc<dyn MediaSink>>>);
+pub struct Sinks(RwLock<Vec<Arc<dyn MediaSink>>>, RwLock<Option<Arc<dyn AudioProcessor>>>);
 
 impl Sinks {
     pub fn add(&self, s: Arc<dyn MediaSink>) {
@@ -47,12 +55,37 @@ impl Sinks {
             s.on_video(f);
         }
     }
+    pub fn set_processor(&self, p: Option<Arc<dyn AudioProcessor>>) {
+        *self.1.write() = p;
+    }
+    pub fn has_processor(&self) -> bool {
+        self.1.read().is_some()
+    }
     pub fn audio(&self, pcm: &[f32]) {
-        for s in self.0.read().iter() {
+        let sinks = self.0.read();
+        if sinks.is_empty() {
+            return;
+        }
+        let processor = self.1.read().clone();
+        let processed;
+        let pcm = match processor {
+            Some(p) => {
+                processed = p.process(pcm);
+                &processed[..]
+            }
+            None => pcm,
+        };
+        if pcm.is_empty() {
+            return;
+        }
+        for s in sinks.iter() {
             s.on_audio(pcm, AUDIO_RATE, AUDIO_CHANNELS);
         }
     }
     pub fn stop(&self) {
+        if let Some(p) = self.1.read().as_ref() {
+            p.reset();
+        }
         for s in self.0.read().iter() {
             s.on_stop();
         }
@@ -78,17 +111,25 @@ pub struct Counters {
 pub struct OutputSettings {
     pub mirror: AtomicBool,
     pub rotation: AtomicU8,
+    pub fps: AtomicU32,
 }
 
 impl Default for OutputSettings {
     fn default() -> Self {
-        Self { mirror: AtomicBool::new(false), rotation: AtomicU8::new(0) }
+        Self { mirror: AtomicBool::new(false), rotation: AtomicU8::new(0), fps: AtomicU32::new(30) }
     }
 }
 
 impl OutputSettings {
     pub fn get(&self) -> (bool, Rotation) {
         (self.mirror.load(Relaxed), Rotation::from_degrees(self.rotation.load(Relaxed) as u16 * 90))
+    }
+    pub fn fps(&self) -> u32 {
+        self.fps.load(Relaxed)
+    }
+    /// Only 30 and 60 are offered.
+    pub fn set_fps(&self, fps: u32) {
+        self.fps.store(if fps >= 45 { 60 } else { 30 }, Relaxed);
     }
     pub fn set_rotation(&self, r: Rotation) {
         self.rotation.store((r.degrees() / 90) as u8, Relaxed);

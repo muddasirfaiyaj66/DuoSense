@@ -20,6 +20,10 @@ pub(crate) fn router(inner: Arc<Inner>) -> Router {
     Router::new()
         .route("/ws", get(ws_handler))
         .route("/healthz", get(|| async { "ok" }))
+        .route("/duosense-ca.crt", get(ca_cert))
+        .route("/ca-info", get(|State(i): State<Arc<Inner>>| async move {
+            axum::Json(serde_json::json!({ "name": i.ca_name, "fingerprint": i.ca_fingerprint }))
+        }))
         .fallback(static_handler)
         .layer(middleware::from_fn(lan_only))
         .with_state(inner)
@@ -47,6 +51,17 @@ async fn ws_handler(
     }
     ws.max_message_size(256 * 1024)
         .on_upgrade(move |socket| session::run(socket, addr.ip(), inner))
+}
+
+/// The local CA certificate (public, no secrets). Installing it on the phone
+/// removes the browser's certificate warning.
+async fn ca_cert(State(inner): State<Arc<Inner>>) -> Response {
+    Response::builder()
+        .header(header::CONTENT_TYPE, "application/x-x509-ca-cert")
+        .header(header::CONTENT_DISPOSITION, "attachment; filename=\"DuoSense-CA.crt\"")
+        .header(header::CACHE_CONTROL, "no-store")
+        .body(Body::from(inner.ca_der.clone()))
+        .unwrap()
 }
 
 async fn static_handler(uri: Uri) -> Response {

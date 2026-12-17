@@ -18,7 +18,7 @@ let token = new URLSearchParams(location.hash.slice(1)).get('t');
 if (location.hash) history.replaceState(null, '', location.pathname);
 
 let creds = load(CREDS_KEY);
-const prefs = Object.assign({ facing: 'user', res: '720p' }, load(PREFS_KEY));
+const prefs = Object.assign({ facing: 'user', res: '720p', fps: 30 }, load(PREFS_KEY));
 
 let stream = null, ws = null, pc = null, wakeLock = null;
 let videoSender = null, audioSender = null;
@@ -53,6 +53,7 @@ function updateLabels() {
   press('mirrorBtn', mirror);
   $('rotLabel').textContent = rotate + '°';
   $('resLabel').textContent = prefs.res;
+  $('fpsLabel').textContent = prefs.fps + 'fps';
   $('preview').classList.toggle('mirror', prefs.facing === 'user');
 }
 
@@ -79,7 +80,8 @@ function sendState() {
   const s = t && t.getSettings ? t.getSettings() : {};
   send({
     type: 'state', hidden: document.hidden, muted, cam_off: camOff,
-    facing: prefs.facing, res: prefs.res, width: s.width || 0, height: s.height || 0,
+    facing: prefs.facing, res: prefs.res, fps: Math.round(s.frameRate || prefs.fps),
+    width: s.width || 0, height: s.height || 0,
   });
 }
 
@@ -159,6 +161,7 @@ async function onMessage(m) {
       break;
     case 'settings':
       mirror = !!m.mirror; rotate = m.rotate || 0;
+      if (m.fps && m.fps !== prefs.fps) await setFps(m.fps);
       updateLabels();
       break;
     case 'ping':
@@ -215,8 +218,9 @@ async function tuneSender() {
   try {
     const p = videoSender.getParameters();
     if (!p.encodings || !p.encodings.length) p.encodings = [{}];
-    p.encodings[0].maxBitrate = prefs.res === '1080p' ? 6_000_000 : 3_000_000;
-    p.encodings[0].maxFramerate = 30;
+    const base = prefs.res === '1080p' ? 6_000_000 : 3_000_000;
+    p.encodings[0].maxBitrate = prefs.fps === 60 ? Math.round(base * 1.6) : base;
+    p.encodings[0].maxFramerate = prefs.fps;
     p.degradationPreference = 'maintain-framerate';
     await videoSender.setParameters(p);
   } catch (e) { console.warn('setParameters', e); }
@@ -279,7 +283,7 @@ function videoConstraints(exact) {
   const [w, h] = RES[prefs.res];
   return {
     facingMode: exact ? { exact: prefs.facing } : { ideal: prefs.facing },
-    width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30, max: 30 },
+    width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: prefs.fps, max: prefs.fps },
   };
 }
 const audioConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
@@ -361,13 +365,55 @@ async function setResolution(res) {
   const t = stream.getVideoTracks()[0];
   const [w, h] = RES[res];
   try {
-    await t.applyConstraints({ width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30, max: 30 } });
+    await t.applyConstraints({ width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: prefs.fps, max: prefs.fps } });
   } catch {
     await switchCamera(prefs.facing);
   }
   tuneSender();
   updateLabels();
   sendState();
+}
+
+async function setFps(fps) {
+  prefs.fps = fps === 60 ? 60 : 30;
+  save(PREFS_KEY, prefs);
+  const t = stream && stream.getVideoTracks()[0];
+  if (t) {
+    try {
+      await t.applyConstraints({ frameRate: { ideal: prefs.fps, max: prefs.fps } });
+    } catch {
+      await switchCamera(prefs.facing);
+    }
+    const got = Math.round((t.getSettings && t.getSettings().frameRate) || prefs.fps);
+    if (prefs.fps === 60 && got < 50) chip('wait', `This camera gives ${got} fps here`);
+  }
+  tuneSender();
+  updateLabels();
+  sendState();
+}
+
+// ---------- trust the local certificate ----------
+async function showTrust() {
+  const steps = isIOS ? [
+    'Tap “Allow”, then open Settings › “Profile Downloaded” › Install (enter your passcode).',
+    'Settings › General › About › Certificate Trust Settings › turn on the DuoSense certificate.',
+    'Come back here and reload. The warning is gone.',
+  ] : [
+    'Open Settings and search for “Install a certificate” (often under Security › Encryption & credentials).',
+    'Choose “CA certificate” › Install anyway › pick DuoSense-CA.crt from Downloads.',
+    'Close and reopen Chrome, then open this page again. The warning is gone.',
+  ];
+  $('trustSteps').replaceChildren(...steps.map((t, i) => {
+    const li = document.createElement('li');
+    li.textContent = t;
+    li.value = i + 2;
+    return li;
+  }));
+  try {
+    const info = await (await fetch('ca-info')).json();
+    $('caFp').textContent = info.fingerprint;
+  } catch { $('caFp').textContent = '–'; }
+  $('trust').classList.remove('hidden');
 }
 
 // ---------- keep the screen on ----------
@@ -449,6 +495,12 @@ $('camBtn').onclick = () => { camOff = !camOff; applyTrackState(); updateLabels(
 $('mirrorBtn').onclick = () => send({ type: 'setting', mirror: !mirror });
 $('rotateBtn').onclick = () => send({ type: 'setting', rotate: (rotate + 90) % 360 });
 $('resBtn').onclick = () => setResolution(prefs.res === '720p' ? '1080p' : '720p');
+$('fpsBtn').onclick = () => {
+  const next = prefs.fps === 60 ? 30 : 60;
+  if (!send({ type: 'setting', fps: next })) setFps(next);
+};
+$('trustLink').onclick = showTrust;
+$('trustClose').onclick = () => $('trust').classList.add('hidden');
 
 if (!token && !creds) {
   $('introText').textContent = 'Open DuoSense on your computer and scan its QR code with this phone to pair.';

@@ -20,10 +20,17 @@ html,body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:1
 #notice { text-align:left; }
 #notice p { white-space:pre-line; color:var(--fg); }
 button { font:inherit; color:var(--fg); border:0; cursor:pointer; }
-button.primary { width:100%; min-height:48px; border-radius:12px; background:var(--accent); color:#04201d; font-weight:700; font-size:17px; }
+button.primary, a.primary { width:100%; min-height:48px; border-radius:12px; background:var(--accent); color:#04201d; font-weight:700; font-size:17px; }
 button:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+button.link { background:none; color:var(--accent); text-decoration:underline; margin-top:14px; font-size:14px; min-height:44px; }
+a.button { display:flex; align-items:center; justify-content:center; text-decoration:none; font-weight:700; }
+.steps { text-align:left; padding-left:20px; margin:16px 0 0; color:var(--fg); font-size:14px; }
+.steps li { margin-bottom:8px; }
+.fp { font-size:10px; word-break:break-all; color:var(--fg); }
+#trust { max-height:90vh; overflow:auto; }
 .bottom { bottom:0; justify-content:space-around; padding-bottom:max(12px,env(safe-area-inset-bottom)); background:linear-gradient(#0000,#000c); }
-.bottom button { display:flex; flex-direction:column; align-items:center; min-width:48px; min-height:48px; background:var(--card); border-radius:14px; padding:6px 8px; font-size:20px; }
+.bottom { gap:4px; }
+.bottom button { flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; min-height:48px; padding:6px 2px !important; font-size:18px !important; background:var(--card); border-radius:14px; padding:6px 8px; font-size:20px; }
 .bottom button small { font-size:11px; color:var(--muted); }
 .bottom button[aria-pressed=true] { background:var(--fg); color:var(--bg); }
 .bottom button[aria-pressed=true] small { color:var(--bg); }

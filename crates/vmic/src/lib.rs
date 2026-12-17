@@ -7,10 +7,12 @@
 //! * On Linux, [`linux_pulse::PulseMic`] creates a "DuoSense Mic" source with
 //!   PulseAudio / PipeWire and feeds it, so no extra driver is needed.
 
+mod aec;
 mod cpal_sink;
 #[cfg(target_os = "linux")]
 pub mod linux_pulse;
 
+pub use aec::EchoCanceller;
 pub use cpal_sink::{list_output_devices, CpalSink};
 
 use std::sync::Arc;

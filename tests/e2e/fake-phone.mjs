@@ -3,22 +3,30 @@
 // pairs, streams, reconnects, and checks that a used QR token is refused.
 //
 // Usage: node fake-phone.mjs [path-to-duosense-cli] [--channel msedge|chrome|chromium]
+//                            [--check-camera] [--check-mic]
+// --check-camera / --check-mic also record the OS virtual camera / microphone
+// with ffmpeg (Windows: dshow) and verify they carry the phone's media.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import readline from 'node:readline';
+import { execFileSync, spawnSync } from 'node:child_process';
+import https from 'node:https';
 import { chromium } from 'playwright-core';
 
 const args = process.argv.slice(2);
 const chIdx = args.indexOf('--channel');
 const channel = chIdx >= 0 ? args.splice(chIdx, 2)[1] : (process.platform === 'win32' ? 'msedge' : 'chrome');
+const flag = (f) => { const i = args.indexOf(f); if (i >= 0) { args.splice(i, 1); return true; } return false; };
+const checkCamera = flag('--check-camera');
+const checkMic = flag('--check-mic');
 const exe = process.platform === 'win32' ? '.exe' : '';
 const bin = args[0] || new URL(`../../target/debug/duosense-cli${exe}`, import.meta.url).pathname.replace(/^\/(\w:)/, '$1');
 const port = 47990 + Math.floor(Math.random() * 9);
 const cfgDir = mkdtempSync(join(tmpdir(), 'duosense-e2e-'));
 
-const fail = (msg) => { console.error('FAIL:', msg); cleanup(1); };
+const fail = (msg) => { console.error('FAIL:', msg); cleanup(1); throw new Error('stopped'); };
 let cli, browser;
 function cleanup(code) {
   try { cli && cli.kill(); } catch {}
@@ -29,7 +37,8 @@ function cleanup(code) {
 }
 setTimeout(() => fail('timed out after 120 s'), 120_000).unref();
 
-cli = spawn(bin, ['--json', '--auto-approve-for-testing', '--no-mic', '--port', String(port), '--config-dir', cfgDir, '--exit-after', '115'], { stdio: ['pipe', 'pipe', 'inherit'] });
+const outputs = [...(checkCamera ? [] : ['--no-camera']), ...(checkMic ? [] : ['--no-mic'])];
+cli = spawn(bin, ['--json', '--auto-approve-for-testing', ...outputs, '--port', String(port), '--config-dir', cfgDir, '--exit-after', '115'], { stdio: ['pipe', 'pipe', 'inherit'] });
 cli.on('exit', (c) => console.log(`cli exited (${c})`));
 const events = [];
 const waiters = [];
@@ -71,13 +80,44 @@ async function waitStreaming(label, since) {
   throw new Error(`${label}: not streaming. last stats: ${JSON.stringify(last)}`);
 }
 
+function ff(argv) {
+  return execFileSync('ffmpeg', ['-hide_banner', '-nostats', ...argv], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+}
+/** Run ffmpeg and return what it printed on stderr (where filters report). */
+function ffStderr(argv) {
+  const r = spawnSync('ffmpeg', ['-hide_banner', ...argv], { encoding: 'utf8', timeout: 30_000 });
+  return String(r.stderr || r.error || '');
+}
+function checkVirtualCamera(target = 30) {
+  if (process.platform !== 'win32') { console.log('SKIP camera check (only automated on Windows)'); return; }
+  const out = join(cfgDir, 'vcam.mkv');
+  ff(['-loglevel', 'error', '-y', '-f', 'dshow', '-rtbufsize', '64M', '-i', 'video=OBS Virtual Camera', '-t', '4', '-c:v', 'ffv1', out]);
+  const frames = Number(execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_frames,width,height', '-of', 'csv=p=0', out], { encoding: 'utf8' }).trim().split(',').pop());
+  const avg = execFileSync('ffmpeg', ['-v', 'error', '-sseof', '-0.5', '-i', out, '-frames:v', '1', '-vf', 'scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { encoding: 'buffer' });
+  const [r, g, b] = avg;
+  const fps = frames / 4;
+  console.log(`     virtual camera: ${frames} frames in 4 s (~${fps.toFixed(1)} fps), average colour rgb(${r},${g},${b})`);
+  if (fps < target * 0.8) fail(`virtual camera too slow: ${fps} fps (want ${target})`);
+  if (!(g > r + 40 && g > b + 40)) fail('virtual camera does not show the phone picture (expected the green test pattern)');
+  console.log(`PASS virtual camera carries the phone video at ${target} fps`);
+}
+function checkVirtualMic() {
+  if (process.platform !== 'win32') { console.log('SKIP mic check (only automated on Windows)'); return; }
+  const log = ffStderr(['-y', '-f', 'dshow', '-i', 'audio=CABLE Output (VB-Audio Virtual Cable)', '-t', '4', '-af', 'volumedetect', '-f', 'null', '-']);
+  const mean = Number((log.match(/mean_volume: (-?[\d.]+) dB/) || [])[1]);
+  const max = Number((log.match(/max_volume: (-?[\d.]+) dB/) || [])[1]);
+  console.log(`     virtual mic: mean ${mean} dB, max ${max} dB`);
+  if (!(max > -50)) fail('virtual microphone is silent');
+  console.log('PASS virtual microphone carries the phone audio');
+}
+
 try {
   const ready = await waitFor((e) => e.type === 'ready', 15_000, 'cli ready');
   console.log('cli ready:', ready.url.replace(/#t=.*/, '#t=…'));
 
   browser = await chromium.launch({
     channel, headless: true,
-    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream=fps=30'],
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream=fps=60'],
   });
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, permissions: ['camera', 'microphone'] });
   const page = await ctx.newPage();
@@ -113,6 +153,9 @@ try {
   const s10 = events.filter((e) => e.type === 'stats').at(-1);
   console.log(`     desktop after 10 s: ${s10.width}x${s10.height} @ ${s10.video_fps} fps, ${Math.round(s10.video_kbps)} kbps, est. latency ~${Math.round(s10.est_latency_ms)} ms`);
 
+  if (checkCamera) checkVirtualCamera();
+  if (checkMic) checkVirtualMic();
+
   // 2. Controls: mirror + rotate from the phone, camera switch from the desktop side is a message only.
   await page.click('#mirrorBtn');
   await waitFor((e) => e.type === 'settings' && e.mirror === true, 5_000, 'mirror setting');
@@ -122,6 +165,48 @@ try {
   console.log(`PASS mirror + rotate: output now ${rotated.width}x${rotated.height}`);
   await page.click('#rotateBtn'); await page.click('#rotateBtn'); await page.click('#rotateBtn');
   await page.click('#mirrorBtn');
+
+  // 2b. 60 fps from the phone button.
+  {
+    const m60 = events.length;
+    await page.click('#fpsBtn');
+    await waitFor((e) => e.type === 'settings' && e.fps === 60, 5_000, 'fps 60 setting');
+    let best = 0;
+    const until = Date.now() + 25_000;
+    while (Date.now() < until && best < 50) {
+      await new Promise((r) => setTimeout(r, 500));
+      for (const e of events.slice(m60)) if (e.type === 'stats') best = Math.max(best, e.video_fps);
+    }
+    await new Promise((r) => setTimeout(r, 3500));
+    const steady = events.slice(m60).filter((e) => e.type === 'stats').slice(-3);
+    best = steady.reduce((a, e) => a + e.video_fps, 0) / steady.length;
+    const snd = await senderStats();
+    console.log(`     at 60 fps the phone sends ${snd.out[0] && snd.out[0].fps} fps (capture ${snd.capture.fps}, limit ${snd.out[0] && snd.out[0].limit})`);
+    if (best < 50) fail(`60 fps requested but desktop decoded at most ${best} fps`);
+    console.log(`PASS 60 fps: desktop decodes ${best.toFixed(1)} fps (steady state)`);
+    if (checkCamera) {
+      await new Promise((r) => setTimeout(r, 1500)); // camera reopens at 60 fps
+      checkVirtualCamera(60);
+    }
+    await page.click('#fpsBtn');
+    await waitFor((e, i) => events.indexOf(e) > m60 && e.type === 'settings' && e.fps === 30, 5_000, 'fps 30 setting');
+  }
+
+  // 2c. The local CA makes the certificate fully trusted (no warning).
+  {
+    const url = new URL(ready.url);
+    const der = await (await page.request.get(`${url.origin}/duosense-ca.crt`)).body();
+    const pem = `-----BEGIN CERTIFICATE-----\n${der.toString('base64').match(/.{1,64}/g).join('\n')}\n-----END CERTIFICATE-----\n`;
+    const status = await new Promise((resolve, reject) => {
+      https.get({ host: url.hostname, port: url.port, path: '/healthz', ca: pem }, (res) => resolve(res.statusCode)).on('error', reject);
+    });
+    if (status !== 200) fail(`trusted request failed: ${status}`);
+    const rejected = await new Promise((resolve) => {
+      https.get({ host: url.hostname, port: url.port, path: '/healthz' }, () => resolve(false)).on('error', () => resolve(true));
+    });
+    if (!rejected) fail('connection without the CA should not be trusted');
+    console.log('PASS with the DuoSense CA installed the HTTPS certificate is fully trusted (no warning)');
+  }
 
   // 3. Phone state reporting: mute / camera off.
   await page.click('#muteBtn');
@@ -163,5 +248,5 @@ try {
   console.log('\nALL E2E CHECKS PASSED');
   cleanup(0);
 } catch (e) {
-  fail(e.message);
+  if (e.message !== 'stopped') { try { fail(e.message); } catch {} }
 }

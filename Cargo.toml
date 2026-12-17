@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/core",
     "crates/vmic",
+    "crates/vcam",
     "apps/cli",
     "apps/desktop/src-tauri",
 ]
@@ -17,6 +18,7 @@ repository = "https://github.com/muddasirfaiyaj66/DuoSense"
 [workspace.dependencies]
 duosense-core = { path = "crates/core" }
 duosense-vmic = { path = "crates/vmic" }
+duosense-vcam = { path = "crates/vcam" }
 anyhow = "1"
 thiserror = "2"
 tokio = { version = "1", features = ["full"] }
@@ -36,3 +38,7 @@ strip = true
 # Decoders are too slow unoptimised; keep dev builds usable.
 [profile.dev.package."*"]
 opt-level = 3
+
+# Our own crates run per-pixel loops; keep debug builds real-time.
+[profile.dev]
+opt-level = 1

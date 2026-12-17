@@ -13,3 +13,4 @@ anyhow.workspace = true
 tracing.workspace = true
 parking_lot.workspace = true
 cpal = "0.15"
+aec3 = "0.5"

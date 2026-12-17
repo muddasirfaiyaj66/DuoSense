@@ -153,6 +153,9 @@ impl MediaSink for CpalSink {
         self.label.clone()
     }
     fn on_audio(&self, pcm: &[f32], _rate: u32, _channels: u16) {
+        if self.label == "listen" {
+            crate::aec::push_own_playback(pcm);
+        }
         let samples = self.resampler.lock().process(pcm);
         let max = self.shared.out_rate as usize * MAX_MS / 1000;
         let target = self.shared.out_rate as usize * TARGET_MS / 1000;

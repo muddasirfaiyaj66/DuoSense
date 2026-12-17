@@ -138,6 +138,58 @@ impl VideoFrame {
     }
 }
 
+impl VideoFrame {
+    /// Scale (bilinear) to fit inside `ow` x `oh` keeping the aspect ratio,
+    /// with black bars. Used for fixed-size virtual camera outputs.
+    pub fn letterboxed(&self, ow: usize, oh: usize) -> VideoFrame {
+        if self.width == ow && self.height == oh {
+            return self.clone();
+        }
+        let scale = (ow as f64 / self.width as f64).min(oh as f64 / self.height as f64);
+        let dw = (((self.width as f64 * scale) as usize) & !1).clamp(2, ow);
+        let dh = (((self.height as f64 * scale) as usize) & !1).clamp(2, oh);
+        let (x0, y0) = (((ow - dw) / 2) & !1, ((oh - dh) / 2) & !1);
+        let mut out = VideoFrame::blank(ow, oh);
+        let (scw, sch) = self.chroma_dims();
+        let ocw = ow.div_ceil(2);
+        resize_bilinear(&self.y, self.width, self.height, &mut out.y, ow, x0, y0, dw, dh);
+        resize_bilinear(&self.u, scw, sch, &mut out.u, ocw, x0 / 2, y0 / 2, dw / 2, dh / 2);
+        resize_bilinear(&self.v, scw, sch, &mut out.v, ocw, x0 / 2, y0 / 2, dw / 2, dh / 2);
+        out.pts_us = self.pts_us;
+        out
+    }
+}
+
+/// Bilinear resize of `src` (sw x sh) into the `dw` x `dh` rectangle at
+/// (`dx0`, `dy0`) of `dst` (row stride `dstride`). 16.16 fixed point.
+#[allow(clippy::too_many_arguments)]
+fn resize_bilinear(src: &[u8], sw: usize, sh: usize, dst: &mut [u8], dstride: usize, dx0: usize, dy0: usize, dw: usize, dh: usize) {
+    if sw == 0 || sh == 0 || dw == 0 || dh == 0 {
+        return;
+    }
+    let fx = ((sw as u64) << 16) / dw as u64;
+    let fy = ((sh as u64) << 16) / dh as u64;
+    for y in 0..dh {
+        let sy = ((y as u64 * fy) + (fy >> 1)).saturating_sub(1 << 15);
+        let y0 = ((sy >> 16) as usize).min(sh - 1);
+        let y1 = (y0 + 1).min(sh - 1);
+        let wy = (sy & 0xffff) as u32;
+        let r0 = &src[y0 * sw..y0 * sw + sw];
+        let r1 = &src[y1 * sw..y1 * sw + sw];
+        let drow = &mut dst[(dy0 + y) * dstride + dx0..(dy0 + y) * dstride + dx0 + dw];
+        for (x, d) in drow.iter_mut().enumerate() {
+            let sx = ((x as u64 * fx) + (fx >> 1)).saturating_sub(1 << 15);
+            let x0 = ((sx >> 16) as usize).min(sw - 1);
+            let x1 = (x0 + 1).min(sw - 1);
+            let wx = (sx & 0xffff) as u32;
+            let top = r0[x0] as u32 * (65536 - wx) + r0[x1] as u32 * wx;
+            let bot = r1[x0] as u32 * (65536 - wx) + r1[x1] as u32 * wx;
+            let v = ((top as u64 >> 8) * (65536 - wy) as u64 + (bot as u64 >> 8) * wy as u64) >> 24;
+            *d = v as u8;
+        }
+    }
+}
+
 fn transform_plane(src: &[u8], w: usize, h: usize, mirror: bool, rot: Rotation) -> (Vec<u8>, usize, usize) {
     let (nw, nh) = match rot {
         Rotation::R90 | Rotation::R270 => (h, w),
@@ -185,6 +237,19 @@ mod tests {
         assert_eq!(r.u.len(), 2);
         assert_eq!(f.to_nv12().len(), 4 * 2 * 3 / 2);
         assert_eq!(f.scaled(8, 4).y.len(), 32);
+    }
+
+    #[test]
+    fn letterbox_portrait_into_landscape() {
+        let mut f = VideoFrame::blank(720, 1280);
+        f.y.iter_mut().for_each(|p| *p = 200);
+        let o = f.letterboxed(1280, 720);
+        assert_eq!((o.width, o.height), (1280, 720));
+        assert_eq!(o.y[360 * 1280 + 640], 200, "centre is picture");
+        assert_eq!(o.y[360 * 1280 + 10], 16, "sides are black bars");
+        assert_eq!(o.u.len(), 640 * 360);
+        let same = VideoFrame::blank(1280, 720).letterboxed(1280, 720);
+        assert_eq!(same.y.len(), 1280 * 720);
     }
 
     #[test]
